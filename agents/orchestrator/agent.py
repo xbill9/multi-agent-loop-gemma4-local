@@ -6,6 +6,7 @@ from google.adk.agents.remote_a2a_agent import RemoteA2aAgent
 from google.adk.events import Event, EventActions
 from google.adk.agents.invocation_context import InvocationContext
 from google.adk.agents.callback_context import CallbackContext
+from google.genai import types
 
 from authenticated_httpx import create_authenticated_client
 
@@ -30,6 +31,49 @@ def create_save_output_callback(key: str):
                     print(f"[{ctx.agent_name}] Saved output to state['{key}']")
                     return
     return callback
+
+# --- Experiment switches (both off by default) ---
+# JUDGE_FAIL_FIRST=1: the first judge round returns a fixed 'fail' verdict without calling the
+#   judge, so every run takes two research rounds.
+# BUILDER_CONTEXT=final: the content builder receives only the user's request, the last research
+#   findings and a one-line verdict, instead of the whole session (every research draft and verdict).
+JUDGE_FAIL_FIRST = os.environ.get("JUDGE_FAIL_FIRST") == "1"
+BUILDER_CONTEXT = os.environ.get("BUILDER_CONTEXT", "full")
+FORCED_FEEDBACK = {
+    "status": "fail",
+    "feedback": "Too general. Add specific dates, the key people involved, and figures with numbers.",
+}
+
+
+def fail_first_round(callback_context: CallbackContext, **kwargs):
+    """before_agent_callback for the judge: a fixed 'fail' on the first round when JUDGE_FAIL_FIRST=1."""
+    state = callback_context.state
+    if not JUDGE_FAIL_FIRST or state.get("forced_fail_done"):
+        return None
+    state["forced_fail_done"] = True
+    state["judge_feedback"] = FORCED_FEEDBACK
+    print("[judge] JUDGE_FAIL_FIRST: first round forced to fail", flush=True)
+    return types.Content(role="model", parts=[types.Part(text=json.dumps(FORCED_FEEDBACK))])
+
+
+def final_research_only(ctx: InvocationContext, agent_name: str, to_a2a):
+    """context_builder for the content builder: request + final research + one-line verdict."""
+    request = next(
+        (e.content.parts[0].text for e in ctx.session.events
+         if e.author == "user" and e.content and e.content.parts and e.content.parts[0].text),
+        "",
+    )
+    findings = ctx.session.state.get("research_findings", "")
+    feedback = ctx.session.state.get("judge_feedback")
+    status = feedback.get("status", "unknown") if isinstance(feedback, dict) else "unknown"
+    text = (
+        f"User request: {request}\n\n"
+        f"Judge verdict on the research below: {status}.\n\n"
+        f"research_findings:\n{findings}"
+    )
+    parts = to_a2a(types.Part(text=text))
+    return (parts if isinstance(parts, list) else [parts]), None
+
 
 # --- Remote Agents ---
 # These agents are running in their own containers. We connect to them via SimpleRemoteAgent.
@@ -61,6 +105,7 @@ judge = RemoteA2aAgent(
     name="judge",
     agent_card=judge_url,
     description="Evaluates research.",
+    before_agent_callback=fail_first_round,
     after_agent_callback=create_save_output_callback("judge_feedback"),
     # IMPORTANT: httpx client with Id Token Authentication
     httpx_client=create_authenticated_client(judge_url)
@@ -75,6 +120,7 @@ content_builder = RemoteA2aAgent(
     name="content_builder",
     agent_card=content_builder_url,
     description="Builds the course.",
+    context_builder=final_research_only if BUILDER_CONTEXT == "final" else None,
     # IMPORTANT: httpx client with Id Token Authentication
     httpx_client=create_authenticated_client(content_builder_url)
 )

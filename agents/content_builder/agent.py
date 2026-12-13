@@ -2,6 +2,14 @@ from google.adk.agents import Agent
 
 from gemma import gemma_model
 
+
+def log_prompt_tokens(callback_context, llm_response):
+    """Prints the prompt size of each model call, for comparing what the builder is sent."""
+    usage = llm_response.usage_metadata
+    if usage and usage.prompt_token_count:
+        print(f"[content_builder] prompt_tokens={usage.prompt_token_count}", flush=True)
+    return None
+
 # --- Content Builder Agent ---
 content_builder = Agent(
     name="content_builder",
@@ -19,6 +27,7 @@ content_builder = Agent(
 
     Ensure the content directly addresses the user's original request.
     """,
+    after_model_callback=log_prompt_tokens,
 )
 
 root_agent = content_builder
