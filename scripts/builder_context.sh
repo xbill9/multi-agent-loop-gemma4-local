@@ -18,12 +18,19 @@ arm() {  # name, then env assignments for the stack
   local name=$1; shift
   fuser -k 8000/tcp 8001/tcp 8002/tcp 8003/tcp 8004/tcp >/dev/null 2>&1; sleep 2
   env "$@" setsid ./run_local.sh > "logs/stack-$name.out" 2>&1 < /dev/null &
-  for _ in $(seq 120); do grep -q "Web app" "logs/stack-$name.out" && break; sleep 1; done
+  for _ in $(seq 120); do curl -sf localhost:8000/ >/dev/null && curl -sf localhost:8004/list-apps >/dev/null && break; sleep 1; done
   echo "== $name ($*)"
   SMOKE_ARM=$name python3 scripts/smoke.py "${TOPICS[@]}"
 }
 
-arm one-round-full JUDGE_FAIL_FIRST=0 BUILDER_CONTEXT=full
-arm two-round-full JUDGE_FAIL_FIRST=1 BUILDER_CONTEXT=full
-arm two-round-final JUDGE_FAIL_FIRST=1 BUILDER_CONTEXT=final
+# ARMS="two-round-final" runs a subset.
+ARMS=${ARMS:-one-round-full two-round-full two-round-final}
+for a in $ARMS; do
+  case $a in
+    one-round-full) arm $a JUDGE_FAIL_FIRST=0 BUILDER_CONTEXT=full ;;
+    two-round-full) arm $a JUDGE_FAIL_FIRST=1 BUILDER_CONTEXT=full ;;
+    two-round-final) arm $a JUDGE_FAIL_FIRST=1 BUILDER_CONTEXT=final ;;
+    *) echo "unknown arm $a"; exit 2 ;;
+  esac
+done
 fuser -k 8000/tcp 8001/tcp 8002/tcp 8003/tcp 8004/tcp >/dev/null 2>&1

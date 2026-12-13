@@ -12,7 +12,17 @@ Measured on a GTX 1650 Ti Max-Q (4 GB), llama.cpp `7182ef7`, google-adk 2.16.0, 
 
 **Without a forced first search, E2B often skips the tool.** Told in its instructions to always call `search_wikipedia` first, the researcher still answered from its own knowledge for 2 of 6 topics. A `before_model_callback` that sets the tool mode to `ANY` whenever the latest turn is a request rather than a tool result brings it to 6 of 6.
 
-**The judge passed every first round in these runs**, so the loop back to the researcher was not exercised. Course text comes from a 2B-effective model and Wikipedia introductions; check facts before using one.
+**The judge passed every first round in these runs.** Course text comes from a 2B-effective model and Wikipedia introductions; check facts before using one.
+
+**A second research round doubles what the content builder reads, and sending it only the final research halves it again.** ADK's `RemoteA2aAgent` forwards the whole orchestrator session to the builder: every research draft and every verdict. `scripts/builder_context.sh` forces a failed first verdict (`JUDGE_FAIL_FIRST=1`) and compares the builder's prompt with the full session against `BUILDER_CONTEXT=final`, a `context_builder` that sends the request, the last research and a one-line verdict. Six topics, two repeats each, prompt tokens as LiteLLM reports them:
+
+| Setup | Builder prompt tokens, median (range) | Seconds per run, median | Numbers in course, median |
+| :--- | ---: | ---: | ---: |
+| One round, full session | 1,609 (1,318–2,131) | 45.0 | 16 |
+| Two rounds, full session | 3,105 (2,722–4,594) | 74.2 | 30 |
+| Two rounds, final research only | 1,343 (416–1,614) | 70.3 | 17 |
+
+Final-only sent fewer tokens in 12 of 12 paired runs (median 1,888 fewer). Its courses carry fewer numbers in 10 of 12 pairs, at the one-round level: the forced feedback asks for "dates, key people, and figures with numbers", and with the full session the builder reads that critique and writes it in. When the judge still fails after the third round, final-only hands the builder only the last rejected draft (416 and 427 tokens in two runs). Every course in all three setups has an H1 title and H2 sections. Raw rows, courses included: `results/builder-context.jsonl`; summary: `python3 scripts/builder_report.py`.
 
 ---
 

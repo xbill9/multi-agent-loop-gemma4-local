@@ -30,6 +30,7 @@ for i in $(seq 60); do curl -sf localhost:8004/list-apps >/dev/null && break; sl
 
 (cd app && AGENT_SERVER_URL=http://localhost:8004 exec python3 -m uvicorn main:app --host 127.0.0.1 --port 8000 > "$LOGS/app.log" 2>&1) &
 PIDS+=($!)
+for i in $(seq 60); do curl -sf localhost:8000/ >/dev/null && break; sleep 1; done
 
 echo "Researcher :8001  Judge :8002  Content builder :8003  Orchestrator :8004"
 echo "Web app: http://localhost:8000   (model $GEMMA_MODEL at $GEMMA_API, logs in logs/)"
