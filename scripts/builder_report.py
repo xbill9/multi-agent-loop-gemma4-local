@@ -9,7 +9,7 @@ import statistics
 import sys
 from collections import defaultdict
 
-ARMS = ["one-round-full", "two-round-full", "two-round-final"]
+ARMS = ["one-round-full", "two-round-full", "two-round-final", "two-round-final-feedback"]
 
 
 def rng(xs):

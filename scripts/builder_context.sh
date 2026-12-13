@@ -4,6 +4,8 @@
 #   one-round-full    the codelab as is (whole session forwarded to the builder)
 #   two-round-full    JUDGE_FAIL_FIRST=1: the first verdict is a fixed fail, so research runs twice
 #   two-round-final   as above, and BUILDER_CONTEXT=final: request + last research + one-line verdict
+#   two-round-final-feedback  BUILDER_CONTEXT=final_feedback: as above + each round's verdict and feedback
+#                     (not in the default ARMS; run with ARMS=two-round-final-feedback)
 # Needs llama-server up (make serve).
 set -u
 cd "$(dirname "$0")/.."
@@ -30,6 +32,7 @@ for a in $ARMS; do
     one-round-full) arm $a JUDGE_FAIL_FIRST=0 BUILDER_CONTEXT=full ;;
     two-round-full) arm $a JUDGE_FAIL_FIRST=1 BUILDER_CONTEXT=full ;;
     two-round-final) arm $a JUDGE_FAIL_FIRST=1 BUILDER_CONTEXT=final ;;
+    two-round-final-feedback) arm $a JUDGE_FAIL_FIRST=1 BUILDER_CONTEXT=final_feedback ;;
     *) echo "unknown arm $a"; exit 2 ;;
   esac
 done

@@ -37,6 +37,7 @@ def create_save_output_callback(key: str):
 #   judge, so every run takes two research rounds.
 # BUILDER_CONTEXT=final: the content builder receives only the user's request, the last research
 #   findings and a one-line verdict, instead of the whole session (every research draft and verdict).
+# BUILDER_CONTEXT=final_feedback: as final, plus every round's verdict and feedback text, one line each.
 JUDGE_FAIL_FIRST = os.environ.get("JUDGE_FAIL_FIRST") == "1"
 BUILDER_CONTEXT = os.environ.get("BUILDER_CONTEXT", "full")
 FORCED_FEEDBACK = {
@@ -52,12 +53,27 @@ def fail_first_round(callback_context: CallbackContext, **kwargs):
         return None
     state["forced_fail_done"] = True
     state["judge_feedback"] = FORCED_FEEDBACK
+    # ADK skips after_agent_callback when a before_agent_callback returns content, so the forced
+    # verdict is recorded here and record_verdict sees only the judge's own rounds.
+    state["judge_history"] = state.get("judge_history", []) + [FORCED_FEEDBACK]
     print("[judge] JUDGE_FAIL_FIRST: first round forced to fail", flush=True)
     return types.Content(role="model", parts=[types.Part(text=json.dumps(FORCED_FEEDBACK))])
 
 
+_save_judge_feedback = create_save_output_callback("judge_feedback")
+
+
+def record_verdict(callback_context: CallbackContext, **kwargs) -> None:
+    """after_agent_callback for the judge: saves judge_feedback, and appends it to judge_history."""
+    state = callback_context.state
+    _save_judge_feedback(callback_context)
+    state["judge_history"] = state.get("judge_history", []) + [state.get("judge_feedback")]
+    return None
+
+
 def final_research_only(ctx: InvocationContext, agent_name: str, to_a2a):
-    """context_builder for the content builder: request + final research + one-line verdict."""
+    """context_builder for the content builder: request + final research + one-line verdict
+    (BUILDER_CONTEXT=final), or + every round's verdict and feedback (final_feedback)."""
     request = next(
         (e.content.parts[0].text for e in ctx.session.events
          if e.author == "user" and e.content and e.content.parts and e.content.parts[0].text),
@@ -66,9 +82,18 @@ def final_research_only(ctx: InvocationContext, agent_name: str, to_a2a):
     findings = ctx.session.state.get("research_findings", "")
     feedback = ctx.session.state.get("judge_feedback")
     status = feedback.get("status", "unknown") if isinstance(feedback, dict) else "unknown"
+    verdict = f"Judge verdict on the research below: {status}."
+    if BUILDER_CONTEXT == "final_feedback":
+        rounds = []
+        for i, fb in enumerate(ctx.session.state.get("judge_history", []), 1):
+            if isinstance(fb, dict):
+                rounds.append(f"Round {i}: {fb.get('status', 'unknown')}. {fb.get('feedback', '')}")
+            else:
+                rounds.append(f"Round {i}: {fb}")
+        verdict = "Judge feedback on each research round (the research below is the last round):\n" + "\n".join(rounds)
     text = (
         f"User request: {request}\n\n"
-        f"Judge verdict on the research below: {status}.\n\n"
+        f"{verdict}\n\n"
         f"research_findings:\n{findings}"
     )
     parts = to_a2a(types.Part(text=text))
@@ -106,7 +131,7 @@ judge = RemoteA2aAgent(
     agent_card=judge_url,
     description="Evaluates research.",
     before_agent_callback=fail_first_round,
-    after_agent_callback=create_save_output_callback("judge_feedback"),
+    after_agent_callback=record_verdict,
     # IMPORTANT: httpx client with Id Token Authentication
     httpx_client=create_authenticated_client(judge_url)
 )
@@ -120,7 +145,7 @@ content_builder = RemoteA2aAgent(
     name="content_builder",
     agent_card=content_builder_url,
     description="Builds the course.",
-    context_builder=final_research_only if BUILDER_CONTEXT == "final" else None,
+    context_builder=final_research_only if BUILDER_CONTEXT in ("final", "final_feedback") else None,
     # IMPORTANT: httpx client with Id Token Authentication
     httpx_client=create_authenticated_client(content_builder_url)
 )

@@ -14,15 +14,16 @@ Measured on a GTX 1650 Ti Max-Q (4 GB), llama.cpp `7182ef7`, google-adk 2.16.0, 
 
 **The judge passed every first round in these runs.** Course text comes from a 2B-effective model and Wikipedia introductions; check facts before using one.
 
-**A second research round doubles what the content builder reads, and sending it only the final research halves it again.** ADK's `RemoteA2aAgent` forwards the whole orchestrator session to the builder: every research draft and every verdict. `scripts/builder_context.sh` forces a failed first verdict (`JUDGE_FAIL_FIRST=1`) and compares the builder's prompt with the full session against `BUILDER_CONTEXT=final`, a `context_builder` that sends the request, the last research and a one-line verdict. Six topics, two repeats each, prompt tokens as LiteLLM reports them:
+**A second research round doubles what the content builder reads; sending it the final research plus each round's feedback halves it again and keeps the specifics.** ADK's `RemoteA2aAgent` forwards the whole orchestrator session to the builder: every research draft and every verdict. `scripts/builder_context.sh` forces a failed first verdict (`JUDGE_FAIL_FIRST=1`) and compares the builder's prompt with the full session against two `context_builder` functions: `BUILDER_CONTEXT=final` sends the request, the last research and a one-line verdict; `BUILDER_CONTEXT=final_feedback` adds every round's verdict and feedback text, one line each. Six topics, two repeats each, prompt tokens as LiteLLM reports them:
 
 | Setup | Builder prompt tokens, median (range) | Seconds per run, median | Numbers in course, median |
 | :--- | ---: | ---: | ---: |
 | One round, full session | 1,609 (1,318–2,131) | 45.0 | 16 |
 | Two rounds, full session | 3,105 (2,722–4,594) | 74.2 | 30 |
 | Two rounds, final research only | 1,343 (416–1,614) | 70.3 | 17 |
+| Two rounds, final research + each round's feedback | 1,606 (1,288–1,965) | 74.1 | 25 |
 
-Final-only sent fewer tokens in 12 of 12 paired runs (median 1,888 fewer). Its courses carry fewer numbers in 10 of 12 pairs, at the one-round level: the forced feedback asks for "dates, key people, and figures with numbers", and with the full session the builder reads that critique and writes it in. When the judge still fails after the third round, final-only hands the builder only the last rejected draft (416 and 427 tokens in two runs). Every course in all three setups has an H1 title and H2 sections. Raw rows, courses included: `results/builder-context.jsonl`; summary: `python3 scripts/builder_report.py`.
+Final-only sent fewer tokens in 12 of 12 paired runs (median 1,888 fewer). Its courses carry fewer numbers in 10 of 12 pairs, at the one-round level: the forced feedback asks for "dates, key people, and figures with numbers", and with the full session the builder reads that critique and writes it in. Adding the feedback lines restores most of them: against the full session, final + feedback sent fewer tokens in 12 of 12 pairs (median 1,518 fewer) and, over the 8 pairs where both took exactly two rounds, had more numbers in 4 and fewer in 4 (median 2.5 fewer). When the judge still fails after the third round, final-only hands the builder only the last rejected draft (416 and 427 tokens in two runs). Every course in all three setups has an H1 title and H2 sections. Raw rows, courses included: `results/builder-context.jsonl`; summary: `python3 scripts/builder_report.py`.
 
 ---
 
