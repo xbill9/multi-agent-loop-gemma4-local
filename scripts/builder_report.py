@@ -17,7 +17,8 @@ def rng(xs):
 
 
 def main(path: str) -> None:
-    rows = [json.loads(line) for line in open(path)]
+    with open(path) as fh:
+        rows = [json.loads(line) for line in fh]
     by_arm = defaultdict(list)
     for r in rows:
         by_arm[r["arm"]].append(r)

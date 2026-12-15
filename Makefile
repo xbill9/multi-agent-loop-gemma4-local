@@ -18,7 +18,7 @@ install:
 
 serve:
 	mkdir -p logs
-	setsid nohup ./serve.sh $(M) > logs/server-$(M).log 2>&1 < /dev/null &
+	$$(command -v setsid) nohup ./serve.sh $(M) > logs/server-$(M).log 2>&1 < /dev/null &
 	@for i in $$(seq 120); do curl -sf localhost:8080/health >/dev/null && echo "gemma-4-$(M) up on :8080" && exit 0; sleep 1; done; echo "server not up, see logs/server-$(M).log"; exit 1
 
 stop:
